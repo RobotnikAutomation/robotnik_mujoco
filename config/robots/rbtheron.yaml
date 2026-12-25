@@ -1,0 +1,57 @@
+# RB-Theron of Robotnik, just as robotnik_description publishes it (branch jazzy-devel), unmodified. Its sensors
+# and gz_ros2_control come from its <gazebo> tags (xacro with gazebo_ignition:=true). Here goes only what the URDF
+# does not express for MuJoCo, and the controllers to start.
+# {namespace} is replaced by the namespace of the robot: the same YAML serves several.
+description: package://robotnik_description/robots/rbtheron/rbtheron.urdf.xacro
+xacro_args:            # the same ones as robotnik_gazebo_ignition (spawn_robot.launch.py)
+  gazebo_ignition: 'true'
+  namespace: '{namespace}'
+  prefix: '{namespace}_'
+namespace: robot
+tf_prefix: ''             # the description already adds a prefix to its links ({namespace}_base_link...)
+odom_frame: '{namespace}_odom'   # frame of ground_truth/odom, the same as the odometry
+
+# The camera has a mesh of 231,186 triangles: a prism of its size, much cheaper to draw and to hit with the lasers.
+mesh_paths:
+  package://robotnik_sensors/meshes/depth/intel_realsense_d435/intel_d435_color.dae: package://robotnik_mujoco/models/common/d435.obj
+  package://robotnik_sensors/meshes/depth/intel_realsense_d435/intel_d435.dae: package://robotnik_mujoco/models/common/d435.obj
+  package://robotnik_sensors/meshes/depth/intel_realsense_d435/intel_d435.stl: package://robotnik_mujoco/models/common/d435.obj
+
+ros2_control:
+  # Parameters of the controllers (besides the <parameters> that the URDF declares, which only add the controller
+  # types of Robotnik and the rate of the manager).
+  parameters:
+    - package://robotnik_mujoco/config/robots/rbtheron_ros2_control.yaml
+  # Standard diff_drive_controller of ros2_controllers (robotnik_controllers is not needed).
+  controllers: [joint_state_broadcaster, diff_drive_controller]
+  remappings: {diff_drive_controller/odom: odom}     # relative to the namespace
+  twist_to_stamped: {from: cmd_vel, to: diff_drive_controller/cmd_vel}
+
+mujoco:
+  option:
+    integrator: implicitfast
+    cone: elliptic
+  actuators:
+    # About 50 kg on two wheels of 0.0703 m: 1 m/s² needs ~1.8 N·m per wheel.
+    default: {kv: 20, forcerange: [-40, 40]}
+  links:
+    # Friction of the driving wheels: the URDF declares it (mu1 = 1.5) in the tyre, which has no collision; the
+    # collision is that of the rim.
+    '{namespace}_left_wheel_link': {friction: [1.5, 0.005, 0.0001]}
+    '{namespace}_right_wheel_link': {friction: [1.5, 0.005, 0.0001]}
+  joints:
+    # Caster wheels: light damping so that they do not oscillate when the direction changes.
+    '{namespace}_front_left_joint_support': {damping: 0.05}
+    '{namespace}_front_right_joint_support': {damping: 0.05}
+    '{namespace}_rear_left_joint_support': {damping: 0.05}
+    '{namespace}_rear_right_joint_support': {damping: 0.05}
+    '{namespace}_front_left_joint_wheel': {damping: 0.005}
+    '{namespace}_front_right_joint_wheel': {damping: 0.005}
+    '{namespace}_rear_left_joint_wheel': {damping: 0.005}
+    '{namespace}_rear_right_joint_wheel': {damping: 0.005}
+    # Reflected inertia of the geared motor (armature). Without it, h·kv/I = 16 and the integrator implicitfast, which
+    # damps the servo after solving the contacts, lets the chassis run ahead of the wheels when accelerating, with the
+    # motor far from saturation. With 0.1 kg·m² (estimate: rotor of ~1e-4 kg·m² and reduction ~30:1),
+    # h·kv/I = 0.39.
+    '{namespace}_left_wheel_joint': {armature: 0.1}
+    '{namespace}_right_wheel_joint': {armature: 0.1}

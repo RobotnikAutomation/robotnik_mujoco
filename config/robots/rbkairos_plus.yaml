@@ -1,0 +1,42 @@
+# RB-Kairos+ of Robotnik, a mobile manipulator: mecanum wheels and a UR10e, just as robotnik_description publishes it (branch jazzy-devel),
+# unmodified. Its sensors, its wheels that grip in a diagonal and its joints come from its <gazebo> and <ros2_control> tags (xacro with
+# gazebo_ignition:=true). Its own controller of the base is not needed: here goes the standard one for mecanum wheels.
+description: package://robotnik_description/robots/rbkairos/rbkairos_plus.urdf.xacro
+xacro_args:
+  gazebo_ignition: 'true'
+  namespace: '{namespace}'
+  prefix: '{namespace}_'
+namespace: robot
+tf_prefix: ''             # the description already adds a prefix to its links ({namespace}_base_link...)
+odom_frame: '{namespace}_odom'
+
+# The camera has a mesh of 231,186 triangles: a prism of its size, much cheaper to draw and to hit with the lasers.
+mesh_paths:
+  package://robotnik_sensors/meshes/depth/intel_realsense_d435/intel_d435_color.dae: package://robotnik_mujoco/models/common/d435.obj
+  package://robotnik_sensors/meshes/depth/intel_realsense_d435/intel_d435.dae: package://robotnik_mujoco/models/common/d435.obj
+  package://robotnik_sensors/meshes/depth/intel_realsense_d435/intel_d435.stl: package://robotnik_mujoco/models/common/d435.obj
+
+ros2_control:
+  parameters:
+    - package://robotnik_mujoco/config/robots/rbkairos_plus_ros2_control.yaml
+  controllers: [joint_state_broadcaster, mecanum_drive_controller, joint_trajectory_controller]
+  remappings: {mecanum_drive_controller/odometry: odom, mecanum_drive_controller/tf_odometry: /tf}
+  twist_to_stamped: {from: cmd_vel, to: mecanum_drive_controller/reference}
+  interfaces: {default: position}      # the arm admits several; the wheels, only velocity
+
+mujoco:
+  option:
+    integrator: implicitfast
+    cone: elliptic
+  actuators:
+    # About 190 kg on four wheels of 0.127 m: 1 m/s² needs ~6 N·m per wheel.
+    '{namespace}_front_left_wheel_joint': &wheel {kv: 60, forcerange: [-80, 80]}
+    '{namespace}_front_right_wheel_joint': *wheel
+    '{namespace}_back_left_wheel_joint': *wheel
+    '{namespace}_back_right_wheel_joint': *wheel
+  joints:
+    # Reflected inertia of the geared motor (armature, estimate), as in the RB-Theron.
+    '{namespace}_front_left_wheel_joint': &motor {armature: 0.3}
+    '{namespace}_front_right_wheel_joint': *motor
+    '{namespace}_back_left_wheel_joint': *motor
+    '{namespace}_back_right_wheel_joint': *motor
